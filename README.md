@@ -297,7 +297,6 @@ Mailpit
 
 - Go
 - Docker
-- Docker Compose
 
 ### Configuração
 
@@ -322,8 +321,6 @@ SMTP_HOST=localhost
 SMTP_PORT=1025
 SMTP_FROM=no-reply@notification.local
 ```
-
-> O arquivo `.env` não deve ser versionado.
 
 ### Executar com Docker Compose
 
