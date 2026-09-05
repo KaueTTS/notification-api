@@ -2,15 +2,14 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ "master", "qa" ]
+    branches: [ "main", "qa" ]
   pull_request:
-    branches: [ "master", "qa" ]
-    # É fundamental listar os 'types' para que o evento 'closed' seja escutado!
-    types: [opened, synchronize, reopened, closed]
+    branches: [ "main", "qa" ]
+    types: [opened, synchronize, reopened]
 
-# A permissão DEVE ficar na raiz do consumidor para autorizar o orquestrador a criar a tag
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   pipeline:
@@ -22,5 +21,4 @@ jobs:
       exclude_packages: '/shared|/mocks|/models|/dto|/container|/interfaces|/validators'
       build_path: './cmd/api/main.go'
       target_branch: 'master'
-      source_branch: 'qa'
     secrets: inherit

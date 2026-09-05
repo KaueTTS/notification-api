@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 
+	"github.com/KaueTTS/notification-api/internal/api"
 	"github.com/KaueTTS/notification-api/internal/configs/env"
 	"github.com/KaueTTS/notification-api/internal/configs/rabbitmq"
 	"github.com/KaueTTS/notification-api/internal/configs/smtp"
@@ -16,7 +19,10 @@ func main() {
 	logger := newLogger()
 	slog.SetDefault(logger)
 
-	if err := run(context.Background(), logger); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := run(ctx, logger); err != nil {
 		logger.Error("falha ao iniciar aplicação", "erro", err)
 		os.Exit(1)
 	}
@@ -44,6 +50,11 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	if err := smtp.Init(); err != nil {
 		return fmt.Errorf("erro ao inicializar SMTP: %w", err)
+	}
+
+	app := api.Init()
+	if err := api.Listen(ctx, app); err != nil {
+		return fmt.Errorf("erro ao iniciar api: %w", err)
 	}
 
 	return nil

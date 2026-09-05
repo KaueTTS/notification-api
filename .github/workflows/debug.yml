@@ -1,0 +1,8 @@
+name: Debug
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug:
+    uses: KaueTTS/ci-templates/.github/workflows/debug.yml@main
