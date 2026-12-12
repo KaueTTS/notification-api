@@ -59,6 +59,12 @@ func TestInvalidEnvironment(t *testing.T) {
 		if strings.HasSuffix(key, "_PORT") {
 			values = append(values, "0", "-1", "65536", "abc", "1.5")
 		}
+		if key == "RABBITMQ_HOST" {
+			values = append(values, "http://localhost", "localhost:5672")
+		}
+		if key == "RABBITMQ_QUEUE" {
+			values = append(values, "amq.reserved", strings.Repeat("x", 256))
+		}
 		if key == "SMTP_FROM" {
 			values = append(values, "invalid")
 		}

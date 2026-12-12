@@ -352,6 +352,15 @@ go run ./cmd/email-worker
 go test ./... -v
 ```
 
+Os testes de integração usam um RabbitMQ real e criam filas temporárias com o prefixo `notification.test.`. Com o broker em execução, rode no PowerShell:
+
+```powershell
+$env:RABBITMQ_INTEGRATION = "1"
+go test -count=1 -v ./internal/configs/rabbitmq
+```
+
+Por padrão, os processos locais usam `localhost:5672`. A API e o worker declaram a mesma fila durável ao iniciar. Confira [notification.email no painel local](http://localhost:15672/#/queues/%2F/notification.email). Se perderem o canal AMQP, os processos encerram com erro para que o Docker Compose possa reiniciá-los.
+
 Para encerrar os containers:
 
 ```bash

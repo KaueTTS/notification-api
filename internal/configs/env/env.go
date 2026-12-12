@@ -2,6 +2,7 @@ package env
 
 import (
 	"fmt"
+	"net"
 	"net/mail"
 	"os"
 	"strconv"
@@ -77,24 +78,34 @@ func loadCommon() (Common, error) {
 			Queue:    value("RABBITMQ_QUEUE", "notification.email"),
 		},
 	}
-	for _, field := range []struct{ name, value string }{
-		{"APP_NAME", cfg.AppName},
-		{"APP_ENV", cfg.AppEnv},
-		{"RABBITMQ_HOST", cfg.RabbitMQ.Host},
-		{"RABBITMQ_USER", cfg.RabbitMQ.User},
-		{"RABBITMQ_PASSWORD", cfg.RabbitMQ.Password},
-		{"RABBITMQ_QUEUE", cfg.RabbitMQ.Queue},
-	} {
-		if err := required(field.name, field.value); err != nil {
-			return Common{}, err
-		}
-	}
-	if err := validatePort("RABBITMQ_PORT", cfg.RabbitMQ.Port); err != nil {
+	if err := required("APP_NAME", cfg.AppName); err != nil {
 		return Common{}, err
 	}
-	return cfg, nil
+	if err := required("APP_ENV", cfg.AppEnv); err != nil {
+		return Common{}, err
+	}
+	return cfg, cfg.RabbitMQ.Validate()
 }
 
+func (cfg RabbitMQ) Validate() error {
+	for _, field := range []struct{ name, value string }{
+		{"RABBITMQ_HOST", cfg.Host},
+		{"RABBITMQ_USER", cfg.User},
+		{"RABBITMQ_PASSWORD", cfg.Password},
+		{"RABBITMQ_QUEUE", cfg.Queue},
+	} {
+		if err := required(field.name, field.value); err != nil {
+			return err
+		}
+	}
+	if strings.ContainsAny(cfg.Host, " /?#@\t\r\n") || strings.Contains(cfg.Host, ":") && net.ParseIP(cfg.Host) == nil {
+		return fmt.Errorf("RABBITMQ_HOST deve conter apenas o host ou IP")
+	}
+	if len(cfg.Queue) > 255 || strings.HasPrefix(cfg.Queue, "amq.") {
+		return fmt.Errorf("RABBITMQ_QUEUE excede 255 bytes ou usa o prefixo reservado amq.")
+	}
+	return validatePort("RABBITMQ_PORT", cfg.Port)
+}
 func value(name, fallback string) string {
 	if v, ok := os.LookupEnv(name); ok {
 		return v

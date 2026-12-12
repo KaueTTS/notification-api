@@ -2,7 +2,10 @@ module github.com/KaueTTS/notification-api
 
 go 1.26.4
 
-require github.com/gofiber/fiber/v2 v2.52.15
+require (
+	github.com/gofiber/fiber/v2 v2.52.15
+	github.com/rabbitmq/amqp091-go v1.17.0
+)
 
 require (
 	github.com/andybalholm/brotli v1.1.0 // indirect
