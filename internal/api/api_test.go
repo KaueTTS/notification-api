@@ -11,12 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/KaueTTS/notification-api/internal/configs/env"
 	"github.com/gofiber/fiber/v2"
 )
 
 func TestHealthRoute(t *testing.T) {
-	app := Init()
+	app := Init("test")
 	response, err := app.Test(httptest.NewRequest(http.MethodGet, "/health", nil))
 	if err != nil {
 		t.Fatal(err)
@@ -38,21 +37,15 @@ func TestHealthRoute(t *testing.T) {
 }
 
 func TestListenCanceledContext(t *testing.T) {
-	previous := env.Port
-	t.Cleanup(func() { env.Port = previous })
-	env.Port = "invalid"
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Listen(ctx, Init()); err != nil {
+	if err := Listen(ctx, Init("test"), "invalid"); err != nil {
 		t.Fatalf("cancelamento normal retornou erro: %v", err)
 	}
 }
 
 func TestListenWaitsForActiveRequest(t *testing.T) {
-	previous := env.Port
-	t.Cleanup(func() { env.Port = previous })
-	env.Port = "0"
-	app := Init()
+	app := Init("test")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	address := make(chan string, 1)
@@ -69,7 +62,7 @@ func TestListenWaitsForActiveRequest(t *testing.T) {
 		return c.SendStatus(http.StatusOK)
 	})
 	done := make(chan error, 1)
-	go func() { done <- Listen(ctx, app) }()
+	go func() { done <- Listen(ctx, app, "0") }()
 	var addr string
 	select {
 	case addr = <-address:
@@ -124,10 +117,8 @@ func TestListenPortInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	previous := env.Port
-	t.Cleanup(func() { env.Port = previous })
-	env.Port = strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-	if err := Listen(context.Background(), Init()); err == nil {
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	if err := Listen(context.Background(), Init("test"), port); err == nil {
 		t.Fatal("esperava erro para porta ocupada")
 	}
 }

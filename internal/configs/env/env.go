@@ -1,79 +1,118 @@
 package env
 
-import "os"
-
-var (
-	Port    string
-	AppEnv  string
-	AppName string
-
-	RabbitMQHost     string
-	RabbitMQPort     string
-	RabbitMQUser     string
-	RabbitMQPassword string
-	RabbitMQQueue    string
-
-	SMTPHost string
-	SMTPPort string
-	SMTPFrom string
+import (
+	"fmt"
+	"net/mail"
+	"os"
+	"strconv"
+	"strings"
 )
 
-// Init inicializa as variáveis de ambiente.
-func Init() error {
-	Port = os.Getenv("APP_PORT")
-	if Port == "" {
-		Port = "8080"
-	}
+type RabbitMQ struct {
+	Host, Port, User, Password, Queue string
+}
 
-	AppEnv = os.Getenv("APP_ENV")
-	if AppEnv == "" {
-		AppEnv = "development"
-	}
+type SMTP struct {
+	Host, Port, From string
+}
 
-	AppName = os.Getenv("APP_NAME")
-	if AppName == "" {
-		AppName = "notification_api"
-	}
+type Common struct {
+	AppName, AppEnv string
+	RabbitMQ        RabbitMQ
+}
 
-	RabbitMQHost = os.Getenv("RABBITMQ_HOST")
-	if RabbitMQHost == "" {
-		RabbitMQHost = "localhost"
-	}
+type API struct {
+	Common
+	Port string
+}
 
-	RabbitMQPort = os.Getenv("RABBITMQ_PORT")
-	if RabbitMQPort == "" {
-		RabbitMQPort = "5672"
-	}
+type Worker struct {
+	Common
+	SMTP SMTP
+}
 
-	RabbitMQUser = os.Getenv("RABBITMQ_USER")
-	if RabbitMQUser == "" {
-		RabbitMQUser = "guest"
+func LoadAPI() (API, error) {
+	common, err := loadCommon()
+	if err != nil {
+		return API{}, err
 	}
-
-	RabbitMQPassword = os.Getenv("RABBITMQ_PASSWORD")
-	if RabbitMQPassword == "" {
-		RabbitMQPassword = "guest"
+	port := value("APP_PORT", "8080")
+	if err := validatePort("APP_PORT", port); err != nil {
+		return API{}, err
 	}
+	return API{Common: common, Port: port}, nil
+}
 
-	RabbitMQQueue = os.Getenv("RABBITMQ_QUEUE")
-	if RabbitMQQueue == "" {
-		RabbitMQQueue = "notification.email"
+func LoadWorker() (Worker, error) {
+	common, err := loadCommon()
+	if err != nil {
+		return Worker{}, err
 	}
-
-	SMTPHost = os.Getenv("SMTP_HOST")
-	if SMTPHost == "" {
-		SMTPHost = "localhost"
+	smtp := SMTP{
+		Host: value("SMTP_HOST", "localhost"),
+		Port: value("SMTP_PORT", "1025"),
+		From: value("SMTP_FROM", "no-reply@notification.local"),
 	}
-
-	SMTPPort = os.Getenv("SMTP_PORT")
-	if SMTPPort == "" {
-		SMTPPort = "1025"
+	if err := required("SMTP_HOST", smtp.Host); err != nil {
+		return Worker{}, err
 	}
-
-	SMTPFrom = os.Getenv("SMTP_FROM")
-	if SMTPFrom == "" {
-		SMTPFrom = "no-reply@notification.local"
+	if err := validatePort("SMTP_PORT", smtp.Port); err != nil {
+		return Worker{}, err
 	}
+	if _, err := mail.ParseAddress(smtp.From); err != nil {
+		return Worker{}, fmt.Errorf("SMTP_FROM deve ser um endereço de e-mail válido")
+	}
+	return Worker{Common: common, SMTP: smtp}, nil
+}
 
+func loadCommon() (Common, error) {
+	cfg := Common{
+		AppName: value("APP_NAME", "notification_api"),
+		AppEnv:  value("APP_ENV", "development"),
+		RabbitMQ: RabbitMQ{
+			Host:     value("RABBITMQ_HOST", "localhost"),
+			Port:     value("RABBITMQ_PORT", "5672"),
+			User:     value("RABBITMQ_USER", "guest"),
+			Password: value("RABBITMQ_PASSWORD", "guest"),
+			Queue:    value("RABBITMQ_QUEUE", "notification.email"),
+		},
+	}
+	for _, field := range []struct{ name, value string }{
+		{"APP_NAME", cfg.AppName},
+		{"APP_ENV", cfg.AppEnv},
+		{"RABBITMQ_HOST", cfg.RabbitMQ.Host},
+		{"RABBITMQ_USER", cfg.RabbitMQ.User},
+		{"RABBITMQ_PASSWORD", cfg.RabbitMQ.Password},
+		{"RABBITMQ_QUEUE", cfg.RabbitMQ.Queue},
+	} {
+		if err := required(field.name, field.value); err != nil {
+			return Common{}, err
+		}
+	}
+	if err := validatePort("RABBITMQ_PORT", cfg.RabbitMQ.Port); err != nil {
+		return Common{}, err
+	}
+	return cfg, nil
+}
+
+func value(name, fallback string) string {
+	if v, ok := os.LookupEnv(name); ok {
+		return v
+	}
+	return fallback
+}
+
+func required(name, v string) error {
+	if strings.TrimSpace(v) == "" {
+		return fmt.Errorf("%s é obrigatório", name)
+	}
+	return nil
+}
+
+func validatePort(name, v string) error {
+	port, err := strconv.ParseUint(v, 10, 16)
+	if err != nil || port == 0 {
+		return fmt.Errorf("%s deve ser uma porta entre 1 e 65535", name)
+	}
 	return nil
 }

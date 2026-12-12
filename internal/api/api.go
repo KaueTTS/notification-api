@@ -6,15 +6,14 @@ import (
 	"time"
 
 	"github.com/KaueTTS/notification-api/internal/api/routes/health"
-	"github.com/KaueTTS/notification-api/internal/configs/env"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 )
 
 // Init cria a aplicação HTTP e configura seus middlewares e rotas.
-func Init() *fiber.App {
+func Init(appName string) *fiber.App {
 	app := fiber.New(fiber.Config{
-		AppName:               env.AppName,
+		AppName:               appName,
 		DisableStartupMessage: true,
 	})
 	app.Use(recover.New())
@@ -25,12 +24,12 @@ func Init() *fiber.App {
 }
 
 // Listen executa o servidor até ocorrer um erro ou o contexto ser cancelado.
-func Listen(ctx context.Context, app *fiber.App) error {
+func Listen(ctx context.Context, app *fiber.App, port string) error {
 	if ctx.Err() != nil {
 		return nil
 	}
 	serverErrors := make(chan error, 1)
-	go func() { serverErrors <- app.Listen(fmt.Sprintf(":%s", env.Port)) }()
+	go func() { serverErrors <- app.Listen(fmt.Sprintf(":%s", port)) }()
 
 	select {
 	case err := <-serverErrors:
