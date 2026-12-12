@@ -13,8 +13,6 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     restart: unless-stopped
 
   worker:
