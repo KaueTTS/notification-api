@@ -202,7 +202,7 @@ Esse desacoplamento permite que a API finalize rapidamente a requisição HTTP e
 <a id="endpoints"></a>
 ## 🔌 Endpoints
 
-A API está organizada sob o prefixo `/v1`.
+As rotas de notificações usam o prefixo `/v1`. A verificação de saúde permanece em `GET /health`.
 
 ### Notificações por e-mail
 
@@ -211,6 +211,13 @@ A API está organizada sob o prefixo `/v1`.
 | `POST` | `/v1/notifications/email` | Adiciona uma notificação de e-mail à fila para processamento assíncrono |
 
 #### Exemplo de requisição
+
+```http
+POST /v1/notifications/email HTTP/1.1
+Content-Type: application/json
+```
+
+Os três campos são strings obrigatórias. Informe um único endereço em `to`, um assunto sem quebras de linha em `subject` e o conteúdo em `body`.
 
 ```json
 {
@@ -228,11 +235,21 @@ HTTP/1.1 202 Accepted
 
 ```json
 {
+  "id": "9fa04a68-7984-4bab-9576-ced6b33032e1",
   "message": "notification accepted"
 }
 ```
 
-O status `202 Accepted` indica que a solicitação foi recebida e aceita para processamento, mas não garante que o e-mail já tenha sido enviado.
+O `id` identifica a mesma notificação na resposta, nos logs e na fila. A API responde `202` após a confirmação de publicação pelo RabbitMQ. O envio do e-mail é assíncrono.
+
+Erros retornam JSON no formato `{"message":"invalid email fields"}`.
+
+| Status | Situação |
+| --- | --- |
+| 400 | JSON inválido ou Content-Type diferente de `application/json` |
+| 422 | Campos ausentes, inválidos ou de tipo incorreto |
+| 503 | Broker indisponível, fila sem rota, rejeição ou tempo de confirmação esgotado |
+| 500 | Erro interno inesperado |
 
 <a id="mensagens"></a>
 ## 📨 Mensagens
@@ -361,10 +378,10 @@ Os testes de integração usam um RabbitMQ real e criam filas temporárias com o
 
 ```powershell
 $env:RABBITMQ_INTEGRATION = "1"
-go test -count=1 -v ./internal/configs/rabbitmq ./internal/messaging/publisher
+go test -count=1 -v ./cmd/api ./internal/configs/rabbitmq ./internal/messaging/publisher
 ```
 
-Por padrão, os processos locais usam `localhost:5672`. A API e o worker declaram a mesma fila durável ao iniciar. Confira [notification.email no painel local](http://localhost:15672/#/queues/%2F/notification.email). Se perderem o canal AMQP, os processos encerram com erro para que o Docker Compose possa reiniciá-los.
+Por padrão, os processos locais usam `localhost:5672`. A API e o worker declaram a mesma fila durável ao conectar. Confira [notification.email no painel local](http://localhost:15672/#/queues/%2F/notification.email). Sem conexão, a API responde `503` para envios válidos e tenta reconectar a cada 3 segundos. O worker encerra com erro se perder o canal AMQP.
 
 Para encerrar os containers:
 

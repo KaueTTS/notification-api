@@ -15,7 +15,7 @@ import (
 )
 
 func TestHealthRoute(t *testing.T) {
-	app := Init("test")
+	app := Init("test", nil)
 	response, err := app.Test(httptest.NewRequest(http.MethodGet, "/health", nil))
 	if err != nil {
 		t.Fatal(err)
@@ -39,13 +39,13 @@ func TestHealthRoute(t *testing.T) {
 func TestListenCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Listen(ctx, Init("test"), "invalid"); err != nil {
+	if err := Listen(ctx, Init("test", nil), "invalid"); err != nil {
 		t.Fatalf("cancelamento normal retornou erro: %v", err)
 	}
 }
 
 func TestListenWaitsForActiveRequest(t *testing.T) {
-	app := Init("test")
+	app := Init("test", nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	address := make(chan string, 1)
@@ -118,7 +118,7 @@ func TestListenPortInUse(t *testing.T) {
 	}
 	defer listener.Close()
 	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-	if err := Listen(context.Background(), Init("test"), port); err == nil {
+	if err := Listen(context.Background(), Init("test", nil), port); err == nil {
 		t.Fatal("esperava erro para porta ocupada")
 	}
 }
