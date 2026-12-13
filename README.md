@@ -342,6 +342,7 @@ RABBITMQ_PUBLISH_TIMEOUT=5s
 SMTP_HOST=localhost
 SMTP_PORT=1025
 SMTP_FROM=no-reply@notification.local
+SMTP_TIMEOUT=10s
 ```
 
 ### Executar com Docker Compose
@@ -367,6 +368,19 @@ Em outro terminal:
 ```bash
 go run ./cmd/email-worker
 ```
+
+### Testar o envio SMTP com Mailpit
+
+O serviço envia texto simples em UTF-8. `SMTP_TIMEOUT` limita a sessão SMTP inteira, incluindo conexão e confirmação. O padrão é 10 segundos. A configuração local usa SMTP sem autenticação ou TLS.
+
+Com o Mailpit disponível nas portas 1025 e 8025, execute no PowerShell:
+
+```powershell
+$env:MAILPIT_INTEGRATION = "1"
+go test -count=1 -v ./internal/email/services -run TestIntegrationMailpit
+```
+
+O teste envia diretamente para o Mailpit local e confere remetente, destinatário, assunto e corpo pela API do painel. A mensagem fica disponível na [caixa de entrada](http://localhost:8025). O teste não consome a fila do RabbitMQ.
 
 ### Executar os testes
 

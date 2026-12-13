@@ -9,7 +9,7 @@ import (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"APP_NAME", "APP_ENV", "APP_PORT", "RABBITMQ_HOST", "RABBITMQ_PORT", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "RABBITMQ_PUBLISH_TIMEOUT", "SMTP_HOST", "SMTP_PORT", "SMTP_FROM"} {
+	for _, key := range []string{"APP_NAME", "APP_ENV", "APP_PORT", "RABBITMQ_HOST", "RABBITMQ_PORT", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "RABBITMQ_PUBLISH_TIMEOUT", "SMTP_HOST", "SMTP_PORT", "SMTP_TIMEOUT", "SMTP_FROM"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -28,7 +28,7 @@ func TestDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	common := Common{"notification_api", "development", RabbitMQ{"localhost", "5672", "guest", "guest", "notification.email"}}
-	if api != (API{common, "8080", 5 * time.Second}) || worker != (Worker{common, SMTP{"localhost", "1025", "no-reply@notification.local"}}) {
+	if api != (API{common, "8080", 5 * time.Second}) || worker != (Worker{common, SMTP{"localhost", "1025", "no-reply@notification.local", 10 * time.Second}}) {
 		t.Fatal("configurações padrão inesperadas")
 	}
 }
@@ -55,6 +55,7 @@ func TestOverrides(t *testing.T) {
 	t.Setenv("APP_PORT", "1")
 	t.Setenv("SMTP_PORT", "65535")
 	t.Setenv("SMTP_HOST", "mailpit")
+	t.Setenv("SMTP_TIMEOUT", "2s")
 	t.Setenv("RABBITMQ_HOST", "rabbitmq")
 	t.Setenv("RABBITMQ_PASSWORD", " pass ")
 	api, err := LoadAPI()
@@ -65,14 +66,14 @@ func TestOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if api.Port != "1" || worker.SMTP.Port != "65535" || worker.SMTP.Host != "mailpit" || api.Common != worker.Common || api.RabbitMQ.Host != "rabbitmq" || api.RabbitMQ.Password != " pass " {
+	if api.Port != "1" || worker.SMTP.Port != "65535" || worker.SMTP.Host != "mailpit" || worker.SMTP.Timeout != 2*time.Second || api.Common != worker.Common || api.RabbitMQ.Host != "rabbitmq" || api.RabbitMQ.Password != " pass " {
 		t.Fatal("variáveis de ambiente não foram preservadas")
 	}
 }
 
 func TestInvalidEnvironment(t *testing.T) {
 	clearEnv(t)
-	for _, key := range []string{"APP_NAME", "APP_ENV", "RABBITMQ_HOST", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "RABBITMQ_PUBLISH_TIMEOUT", "SMTP_HOST", "SMTP_FROM", "APP_PORT", "SMTP_PORT", "RABBITMQ_PORT"} {
+	for _, key := range []string{"APP_NAME", "APP_ENV", "RABBITMQ_HOST", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "RABBITMQ_PUBLISH_TIMEOUT", "SMTP_HOST", "SMTP_TIMEOUT", "SMTP_FROM", "APP_PORT", "SMTP_PORT", "RABBITMQ_PORT"} {
 		values := []string{"", "  "}
 		if strings.HasSuffix(key, "_PORT") {
 			values = append(values, "0", "-1", "65536", "abc", "1.5")
@@ -82,6 +83,9 @@ func TestInvalidEnvironment(t *testing.T) {
 		}
 		if key == "RABBITMQ_QUEUE" {
 			values = append(values, "amq.reserved", strings.Repeat("x", 256))
+		}
+		if key == "SMTP_TIMEOUT" {
+			values = append(values, "0s", "-1s", "10", "invalid")
 		}
 		if key == "SMTP_FROM" {
 			values = append(values, "invalid")
