@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type RabbitMQ struct {
@@ -24,7 +25,8 @@ type Common struct {
 
 type API struct {
 	Common
-	Port string
+	Port           string
+	PublishTimeout time.Duration
 }
 
 type Worker struct {
@@ -41,7 +43,11 @@ func LoadAPI() (API, error) {
 	if err := validatePort("APP_PORT", port); err != nil {
 		return API{}, err
 	}
-	return API{Common: common, Port: port}, nil
+	timeout, err := time.ParseDuration(value("RABBITMQ_PUBLISH_TIMEOUT", "5s"))
+	if err != nil || timeout <= 0 {
+		return API{}, fmt.Errorf("RABBITMQ_PUBLISH_TIMEOUT deve ser uma duração positiva, por exemplo 5s")
+	}
+	return API{Common: common, Port: port, PublishTimeout: timeout}, nil
 }
 
 func LoadWorker() (Worker, error) {
