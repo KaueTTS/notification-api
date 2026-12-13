@@ -4,11 +4,12 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"APP_NAME", "APP_ENV", "APP_PORT", "RABBITMQ_HOST", "RABBITMQ_PORT", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "SMTP_HOST", "SMTP_PORT", "SMTP_FROM"} {
+	for _, key := range []string{"APP_NAME", "APP_ENV", "APP_PORT", "RABBITMQ_HOST", "RABBITMQ_PORT", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "RABBITMQ_PUBLISH_TIMEOUT", "SMTP_HOST", "SMTP_PORT", "SMTP_FROM"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -27,8 +28,25 @@ func TestDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	common := Common{"notification_api", "development", RabbitMQ{"localhost", "5672", "guest", "guest", "notification.email"}}
-	if api != (API{common, "8080"}) || worker != (Worker{common, SMTP{"localhost", "1025", "no-reply@notification.local"}}) {
+	if api != (API{common, "8080", 5 * time.Second}) || worker != (Worker{common, SMTP{"localhost", "1025", "no-reply@notification.local"}}) {
 		t.Fatal("configurações padrão inesperadas")
+	}
+}
+
+func TestPublishTimeout(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("RABBITMQ_PUBLISH_TIMEOUT", "250ms")
+	if api, err := LoadAPI(); err != nil || api.PublishTimeout != 250*time.Millisecond {
+		t.Fatalf("timeout inesperado: %v, %v", api.PublishTimeout, err)
+	}
+	for _, v := range []string{"", "5", "0s", "-1s"} {
+		t.Setenv("RABBITMQ_PUBLISH_TIMEOUT", v)
+		if _, err := LoadAPI(); err == nil {
+			t.Errorf("timeout inválido aceito: %q", v)
+		}
+		if _, err := LoadWorker(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -54,7 +72,7 @@ func TestOverrides(t *testing.T) {
 
 func TestInvalidEnvironment(t *testing.T) {
 	clearEnv(t)
-	for _, key := range []string{"APP_NAME", "APP_ENV", "RABBITMQ_HOST", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "SMTP_HOST", "SMTP_FROM", "APP_PORT", "SMTP_PORT", "RABBITMQ_PORT"} {
+	for _, key := range []string{"APP_NAME", "APP_ENV", "RABBITMQ_HOST", "RABBITMQ_USER", "RABBITMQ_PASSWORD", "RABBITMQ_QUEUE", "RABBITMQ_PUBLISH_TIMEOUT", "SMTP_HOST", "SMTP_FROM", "APP_PORT", "SMTP_PORT", "RABBITMQ_PORT"} {
 		values := []string{"", "  "}
 		if strings.HasSuffix(key, "_PORT") {
 			values = append(values, "0", "-1", "65536", "abc", "1.5")
@@ -83,7 +101,7 @@ func TestInvalidEnvironment(t *testing.T) {
 					}
 				}
 				check("api", apiErr, !strings.HasPrefix(key, "SMTP_"))
-				check("worker", workerErr, key != "APP_PORT")
+				check("worker", workerErr, key != "APP_PORT" && key != "RABBITMQ_PUBLISH_TIMEOUT")
 			})
 		}
 	}

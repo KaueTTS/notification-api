@@ -269,6 +269,10 @@ No MVP, as mensagens de e-mail são publicadas na fila:
 notification.email
 ```
 
+O produtor envia JSON persistente pelo exchange padrão com `mandatory` e Publisher Confirms. Uma devolução por falta de rota prevalece sobre o ACK do broker. O log identifica a notificação pelo campo `notification_id`.
+
+`RABBITMQ_PUBLISH_TIMEOUT` limita a espera pela publicação e confirmação (padrão de 5 segundos). Se o prazo expirar após o envio, a entrega é incerta. O produtor não repete o envio automaticamente para evitar duplicatas.
+
 <a id="projeto-em-funcionamento"></a>
 ## ▶️ Projeto em funcionamento
 
@@ -316,6 +320,7 @@ RABBITMQ_PORT=5672
 RABBITMQ_USER=guest
 RABBITMQ_PASSWORD=guest
 RABBITMQ_QUEUE=notification.email
+RABBITMQ_PUBLISH_TIMEOUT=5s
 
 SMTP_HOST=localhost
 SMTP_PORT=1025
@@ -356,7 +361,7 @@ Os testes de integração usam um RabbitMQ real e criam filas temporárias com o
 
 ```powershell
 $env:RABBITMQ_INTEGRATION = "1"
-go test -count=1 -v ./internal/configs/rabbitmq
+go test -count=1 -v ./internal/configs/rabbitmq ./internal/messaging/publisher
 ```
 
 Por padrão, os processos locais usam `localhost:5672`. A API e o worker declaram a mesma fila durável ao iniciar. Confira [notification.email no painel local](http://localhost:15672/#/queues/%2F/notification.email). Se perderem o canal AMQP, os processos encerram com erro para que o Docker Compose possa reiniciá-los.
