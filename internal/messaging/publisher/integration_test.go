@@ -40,7 +40,7 @@ func TestIntegrationEmailPublisher(t *testing.T) {
 	}
 	service := services.NewEmailService(pub)
 	req := models.EmailRequest{To: "teste@example.com", Subject: "Teste", Body: "Notificação"}
-	if err := service.Create(t.Context(), req); err != nil {
+	if _, err := service.Create(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
 	delivery, ok, err := client.Channel.Get(client.Queue, true)
@@ -57,7 +57,7 @@ func TestIntegrationEmailPublisher(t *testing.T) {
 	if _, err := client.Channel.QueueDelete(client.Queue, true, true, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Create(t.Context(), req); !errors.Is(err, publisher.ErrUnroutable) {
+	if _, err := service.Create(t.Context(), req); !errors.Is(err, publisher.ErrUnroutable) {
 		t.Fatalf("esperado erro de roteamento, recebido %v", err)
 	}
 }

@@ -33,7 +33,7 @@ func TestCreateEmailContract(t *testing.T) {
 	service := services.NewEmailService(pub)
 	before := time.Now().Truncate(time.Second)
 	for i := range 2 {
-		if err := service.Create(t.Context(), req); err != nil {
+		if _, err := service.Create(t.Context(), req); err != nil {
 			t.Fatal(err)
 		}
 		if len(pub.messages) != i+1 {
@@ -86,7 +86,7 @@ func TestInvalidEmailDoesNotPublish(t *testing.T) {
 				req.Body = tc.value
 			}
 			pub := &fakePublisher{}
-			err := services.NewEmailService(pub).Create(t.Context(), req)
+			_, err := services.NewEmailService(pub).Create(t.Context(), req)
 			if !errors.Is(err, services.ErrInvalidEmail) || !strings.Contains(err.Error(), tc.field) || len(pub.messages) != 0 {
 				t.Fatalf("campo %s inválido: erro %v, publicações %d", tc.field, err, len(pub.messages))
 			}
@@ -100,10 +100,10 @@ func TestCreateFailure(t *testing.T) {
 	req := models.EmailRequest{To: "a@example.com", Subject: "Olá", Body: "Texto"}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := service.Create(ctx, req); !errors.Is(err, context.Canceled) || len(pub.messages) != 0 {
+	if _, err := service.Create(ctx, req); !errors.Is(err, context.Canceled) || len(pub.messages) != 0 {
 		t.Fatalf("cancelamento: erro %v, publicações %d", err, len(pub.messages))
 	}
-	if err := service.Create(t.Context(), req); !errors.Is(err, pub.err) || len(pub.messages) != 1 {
+	if _, err := service.Create(t.Context(), req); !errors.Is(err, pub.err) || len(pub.messages) != 1 {
 		t.Fatalf("falha do publisher: erro %v, tentativas %d", err, len(pub.messages))
 	}
 }

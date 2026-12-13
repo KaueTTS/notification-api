@@ -70,6 +70,11 @@ func (p *Publisher) Publish(ctx context.Context, msg models.Message) (err error)
 	if err != nil {
 		return fmt.Errorf("serializar notificação: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("%w: %w", services.ErrUnavailable, err)
+		}
+	}()
 	payload := amqp.Publishing{
 		MessageId: msg.ID.String(), Type: msg.Type, Timestamp: msg.CreatedAt,
 		ContentType: "application/json", DeliveryMode: amqp.Persistent, Body: body,
