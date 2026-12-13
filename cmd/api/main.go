@@ -19,7 +19,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, logger); err != nil {
-		logger.Error("falha ao iniciar api", "erro", err)
+		logger.Error("falha ao executar api", "erro", err)
 		os.Exit(1)
 	}
 }
@@ -30,8 +30,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return fmt.Errorf("configuração inválida: %w", err)
 	}
 	logging.Configure(logger, cfg.AppName, cfg.AppEnv)
-	if err := rabbitmq.Init(cfg.RabbitMQ); err != nil {
-		return fmt.Errorf("erro ao inicializar RabbitMQ: %w", err)
-	}
-	return api.Listen(ctx, api.Init(cfg.AppName), cfg.Port)
+	return rabbitmq.Run(ctx, cfg.RabbitMQ, func(ctx context.Context, _ *rabbitmq.Client) error {
+		return api.Listen(ctx, api.Init(cfg.AppName), cfg.Port)
+	})
 }

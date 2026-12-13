@@ -19,7 +19,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, logger); err != nil {
-		logger.Error("falha ao iniciar email-worker", "erro", err)
+		logger.Error("falha ao executar email-worker", "erro", err)
 		os.Exit(1)
 	}
 }
@@ -30,14 +30,13 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return fmt.Errorf("configuração inválida: %w", err)
 	}
 	logging.Configure(logger, cfg.AppName, cfg.AppEnv)
-	if err := rabbitmq.Init(cfg.RabbitMQ); err != nil {
-		return fmt.Errorf("erro ao inicializar RabbitMQ: %w", err)
-	}
-	if err := smtp.Init(cfg.SMTP); err != nil {
-		return fmt.Errorf("erro ao inicializar SMTP: %w", err)
-	}
-	slog.Info("worker iniciado")
-	<-ctx.Done()
-	slog.Info("worker encerrado")
-	return nil
+	return rabbitmq.Run(ctx, cfg.RabbitMQ, func(ctx context.Context, _ *rabbitmq.Client) error {
+		if err := smtp.Init(cfg.SMTP); err != nil {
+			return fmt.Errorf("erro ao inicializar SMTP: %w", err)
+		}
+		slog.Info("worker iniciado")
+		<-ctx.Done()
+		slog.Info("worker encerrado")
+		return nil
+	})
 }
