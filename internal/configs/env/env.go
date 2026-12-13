@@ -16,6 +16,7 @@ type RabbitMQ struct {
 
 type SMTP struct {
 	Host, Port, From string
+	Timeout          time.Duration
 }
 
 type Common struct {
@@ -55,10 +56,15 @@ func LoadWorker() (Worker, error) {
 	if err != nil {
 		return Worker{}, err
 	}
+	timeout, err := time.ParseDuration(value("SMTP_TIMEOUT", "10s"))
+	if err != nil || timeout <= 0 {
+		return Worker{}, fmt.Errorf("SMTP_TIMEOUT deve ser uma duração positiva, por exemplo 10s")
+	}
 	smtp := SMTP{
-		Host: value("SMTP_HOST", "localhost"),
-		Port: value("SMTP_PORT", "1025"),
-		From: value("SMTP_FROM", "no-reply@notification.local"),
+		Timeout: timeout,
+		Host:    value("SMTP_HOST", "localhost"),
+		Port:    value("SMTP_PORT", "1025"),
+		From:    value("SMTP_FROM", "no-reply@notification.local"),
 	}
 	if err := required("SMTP_HOST", smtp.Host); err != nil {
 		return Worker{}, err
@@ -66,7 +72,7 @@ func LoadWorker() (Worker, error) {
 	if err := validatePort("SMTP_PORT", smtp.Port); err != nil {
 		return Worker{}, err
 	}
-	if _, err := mail.ParseAddress(smtp.From); err != nil {
+	if _, err := mail.ParseAddress(smtp.From); err != nil || strings.ContainsAny(smtp.From, "\r\n") {
 		return Worker{}, fmt.Errorf("SMTP_FROM deve ser um endereço de e-mail válido")
 	}
 	return Worker{Common: common, SMTP: smtp}, nil
