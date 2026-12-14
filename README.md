@@ -338,6 +338,7 @@ RABBITMQ_USER=guest
 RABBITMQ_PASSWORD=guest
 RABBITMQ_QUEUE=notification.email
 RABBITMQ_PUBLISH_TIMEOUT=5s
+RABBITMQ_PREFETCH=1
 
 SMTP_HOST=localhost
 SMTP_PORT=1025
@@ -367,6 +368,24 @@ Em outro terminal:
 
 ```bash
 go run ./cmd/email-worker
+```
+
+O worker processa um e-mail por vez. `RABBITMQ_PREFETCH` limita o número de mensagens entregues ao consumidor que ainda aguardam confirmação. Aceita de 1 a 65535 e usa 1 por padrão.
+
+- Após o SMTP aceitar o e-mail, o worker envia ACK individual.
+- JSON inválido ou campos fora do contrato recebem Reject sem retorno à fila.
+- Uma falha SMTP 5xx recebe NACK sem retorno à fila. Para outras falhas, o worker pede uma nova entrega apenas se o RabbitMQ ainda não marcou a mensagem como reentregue.
+
+Sem uma fila de mensagens mortas configurada, o RabbitMQ descarta as rejeições definitivas. Se o SMTP aceitar um e-mail e a confirmação se perder, uma nova entrega pode gerar duplicatas.
+
+Ao receber SIGINT ou SIGTERM, o worker cancela o consumo e aguarda o envio em andamento até o limite de `SMTP_TIMEOUT`. Ao fechar o canal, o broker recoloca na fila as entregas pendentes sem ACK. O Compose concede 20 segundos ao worker para encerrar. Se aumentar o timeout SMTP, ajuste também `stop_grace_period` para acomodar o envio e o fechamento da conexão.
+
+Para testar o fluxo completo com uma fila temporária e o Mailpit local, execute no PowerShell:
+
+```powershell
+$env:RABBITMQ_INTEGRATION = "1"
+$env:MAILPIT_INTEGRATION = "1"
+go test -count=1 -v ./cmd/email-worker
 ```
 
 ### Testar o envio SMTP com Mailpit

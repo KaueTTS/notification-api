@@ -12,6 +12,7 @@ import (
 	"github.com/KaueTTS/notification-api/internal/configs/logging"
 	"github.com/KaueTTS/notification-api/internal/configs/rabbitmq"
 	"github.com/KaueTTS/notification-api/internal/email/services"
+	"github.com/KaueTTS/notification-api/internal/messaging/consumer"
 )
 
 func main() {
@@ -30,14 +31,14 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return fmt.Errorf("configuração inválida: %w", err)
 	}
 	logging.Configure(logger, cfg.AppName, cfg.AppEnv)
-	return rabbitmq.Run(ctx, cfg.RabbitMQ, func(ctx context.Context, _ *rabbitmq.Client) error {
+	return rabbitmq.Run(ctx, cfg.RabbitMQ, func(ctx context.Context, client *rabbitmq.Client) error {
 		sender, err := services.NewSMTPSender(cfg.SMTP)
 		if err != nil {
 			return fmt.Errorf("erro ao inicializar SMTP: %w", err)
 		}
 		slog.Info("worker iniciado", "smtp", sender.Address())
-		<-ctx.Done()
+		err = consumer.Run(ctx, client.Channel, client.Queue, cfg.Prefetch, sender)
 		slog.Info("worker encerrado")
-		return nil
+		return err
 	})
 }
