@@ -22,6 +22,7 @@ services:
       args:
         SERVICE: email-worker
     container_name: notification-email-worker
+    stop_grace_period: 20s
     env_file:
       - .env
     depends_on:

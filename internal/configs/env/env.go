@@ -32,7 +32,8 @@ type API struct {
 
 type Worker struct {
 	Common
-	SMTP SMTP
+	SMTP     SMTP
+	Prefetch int
 }
 
 func LoadAPI() (API, error) {
@@ -75,7 +76,11 @@ func LoadWorker() (Worker, error) {
 	if _, err := mail.ParseAddress(smtp.From); err != nil || strings.ContainsAny(smtp.From, "\r\n") {
 		return Worker{}, fmt.Errorf("SMTP_FROM deve ser um endereço de e-mail válido")
 	}
-	return Worker{Common: common, SMTP: smtp}, nil
+	prefetch, err := strconv.ParseUint(value("RABBITMQ_PREFETCH", "1"), 10, 16)
+	if err != nil || prefetch == 0 {
+		return Worker{}, fmt.Errorf("RABBITMQ_PREFETCH deve estar entre 1 e 65535")
+	}
+	return Worker{Common: common, SMTP: smtp, Prefetch: int(prefetch)}, nil
 }
 
 func loadCommon() (Common, error) {

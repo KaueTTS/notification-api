@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/mail"
-	"strings"
 	"time"
 
 	"github.com/KaueTTS/notification-api/internal/notification/models"
@@ -31,19 +29,10 @@ func (s *EmailService) Create(ctx context.Context, req models.EmailRequest) (uui
 	if err := ctx.Err(); err != nil {
 		return uuid.Nil, err
 	}
-	to := strings.TrimSpace(req.To)
-	addr, err := mail.ParseAddress(to)
-	if err != nil || addr.Address != to || strings.ContainsAny(req.To, "\r\n") {
-		return uuid.Nil, fmt.Errorf("%w: to deve conter um único endereço de e-mail", ErrInvalidEmail)
+	req, err := req.Validated()
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w: %w", ErrInvalidEmail, err)
 	}
-	subject := strings.TrimSpace(req.Subject)
-	if subject == "" || strings.ContainsAny(req.Subject, "\r\n") {
-		return uuid.Nil, fmt.Errorf("%w: subject deve conter texto em uma única linha", ErrInvalidEmail)
-	}
-	if strings.TrimSpace(req.Body) == "" {
-		return uuid.Nil, fmt.Errorf("%w: body é obrigatório", ErrInvalidEmail)
-	}
-
 	id, err := uuid.NewRandom()
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("gerar UUID da notificação: %w", err)
@@ -51,8 +40,8 @@ func (s *EmailService) Create(ctx context.Context, req models.EmailRequest) (uui
 	msg := models.Message{
 		ID:        id,
 		Type:      models.TypeEmail,
-		To:        to,
-		Subject:   subject,
+		To:        req.To,
+		Subject:   req.Subject,
 		Body:      req.Body,
 		CreatedAt: time.Now().UTC().Truncate(time.Second),
 	}
