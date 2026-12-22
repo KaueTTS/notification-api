@@ -1,11 +1,11 @@
 <h1 align="center">Notification API</h1>
 
 <p align="center">
-<img loading="lazy" src="https://img.shields.io/static/v1?label=STATUS&message=EM%20ANDAMENTO&color=blue&style=for-the-badge"/>
+<img alt="Status do projeto — concluído" loading="lazy" src="https://img.shields.io/static/v1?label=STATUS&message=CONCLU%C3%8DDO&color=green&style=for-the-badge"/>
 </p>
 
 > [!IMPORTANT]
-> _Esse projeto está em desenvolvimento._
+> _Esse projeto está concluído._
 
 ### Tópicos
 
@@ -25,15 +25,17 @@
   - [Pré-requisitos](#pré-requisitos)
   - [Configuração](#configuração)
   - [Executar com Docker Compose](#executar-com-docker-compose)
-  - [Executar a API](#executar-a-api)
-  - [Executar o Email Worker](#executar-o-email-worker)
+  - [Executar a API e o worker com Go](#executar-a-api-e-o-worker-com-go)
+  - [Testar o envio SMTP com Mailpit](#testar-o-envio-smtp-com-mailpit)
   - [Executar os testes](#executar-os-testes)
+
+  - [Encerrar os serviços](#encerrar-os-serviços)
 - [👥 Colaboradores](#colaboradores)
 
 <a id="descricao-do-projeto"></a>
 ## 📖 Descrição do projeto
 
-O Notification API é uma aplicação backend desenvolvida em Go para recebimento e processamento assíncrono de notificações.
+A Notification API é uma aplicação backend desenvolvida em Go para recebimento e processamento assíncrono de notificações.
 
 A API recebe solicitações HTTP para envio de notificações e publica as mensagens no RabbitMQ. Um worker independente consome essas mensagens e executa o envio de e-mails por SMTP.
 
@@ -58,28 +60,28 @@ O objetivo principal do projeto é estudar mensageria, processamento assíncrono
 <a id="tecnologias"></a>
 ## 🛠️ Tecnologias
 
-<details closed>
+<details>
 <summary>Linguagens e Frameworks</summary>
   <div width="140px">
       <img src="https://i.icoziv.workers.dev/icons?i=go,fiber" />
   </div>
 </details>
 
-<details closed>
+<details>
 <summary>Mensageria</summary>
   <div width="140px">
       <img src="https://i.icoziv.workers.dev/icons?i=rabbitmq" />
   </div>
 </details>
 
-<details closed>
+<details>
 <summary>Infraestrutura</summary>
   <div width="140px">
       <img src="https://i.icoziv.workers.dev/icons?i=docker" />
   </div>
 </details>
 
-<details closed>
+<details>
 <summary>Ferramentas</summary>
   <div width="140px">
       <img src="https://i.icoziv.workers.dev/icons?i=vscode" />
@@ -106,40 +108,36 @@ cmd/
 
 internal/
 ├── api/
-│   ├── routes/
-│   ├── controllers/
-│   ├── dto/
-│   ├── validators/
-│   └── responses/
+│   └── routes/
 ├── configs/
 │   ├── env/
+│   ├── logging/
 │   ├── rabbitmq/
 │   └── smtp/
-├── container/
 ├── messaging/
 │   ├── publisher/
 │   └── consumer/
 ├── notification/
 │   ├── models/
-│   ├── services/
-│   └── interfaces/
-├── email/
-│   ├── services/
-│   └── interfaces/
-└── shared/
+│   └── services/
+└── email/
+    ├── services/
+    └── interfaces/
+
+e2e/
+└── compose_test.go
 ```
 
 | Camada | Responsabilidade |
 | ------ | ---------------- |
 | `cmd/api` | Inicializa a Notification API e suas dependências. |
 | `cmd/email-worker` | Inicializa o worker responsável por consumir mensagens e enviar e-mails. |
-| `api` | Configura rotas HTTP, controllers, DTOs, validações e respostas. |
-| `configs` | Centraliza as configurações de ambiente, RabbitMQ e SMTP. |
-| `container` | Monta e injeta as dependências utilizadas pela API e pelo worker. |
+| `api` | Configura as rotas HTTP, interpreta o JSON e retorna as respostas. |
+| `configs` | Centraliza as configurações de ambiente, logs, RabbitMQ e SMTP. |
 | `messaging` | Encapsula a publicação e o consumo de mensagens no RabbitMQ. |
 | `notification` | Contém os modelos e casos de uso relacionados às notificações. |
 | `email` | Contém a lógica responsável pelo envio das mensagens por SMTP. |
-| `shared` | Reúne constantes, erros e utilidades reutilizáveis. |
+| `e2e` | Verifica o fluxo completo com Docker Compose. |
 
 ### Arquitetura do Software
 
@@ -156,7 +154,7 @@ flowchart LR
     Client[Cliente HTTP] -->|POST /v1/notifications/email| API[Notification API]
 
     subgraph NotificationService [Notification Service]
-        API --> Controller[Controller]
+        API --> Controller[Handler HTTP]
         Controller --> Service[Notification Service]
         Service --> Publisher[Message Publisher]
 
@@ -183,6 +181,7 @@ sequenceDiagram
     Client->>API: POST /v1/notifications/email
     API->>API: Valida payload
     API->>Rabbit: Publica mensagem
+    Rabbit-->>API: Confirma publicação
     API-->>Client: 202 Accepted
 
     Rabbit->>Worker: Entrega mensagem
@@ -191,7 +190,7 @@ sequenceDiagram
     alt Envio realizado
         Worker->>Rabbit: ACK
     else Falha no envio
-        Worker->>Worker: Registra erro
+        Worker->>Rabbit: NACK com ou sem reentrega
     end
 ```
 
@@ -280,7 +279,7 @@ Exemplo:
 | `body` | Conteúdo do e-mail |
 | `created_at` | Data e horário de criação da mensagem |
 
-No MVP, as mensagens de e-mail são publicadas na fila:
+A variável `RABBITMQ_QUEUE` define a fila de e-mails e tem o seguinte valor padrão.
 
 ```text
 notification.email
@@ -293,82 +292,69 @@ O produtor envia JSON persistente pelo exchange padrão com `mandatory` e Publis
 <a id="projeto-em-funcionamento"></a>
 ## ▶️ Projeto em funcionamento
 
-O fluxo local da aplicação pode ser acompanhado através dos logs da API, do Email Worker, da interface de gerenciamento do RabbitMQ e da caixa de entrada do Mailpit.
+Com a aplicação em execução nas portas padrão, consulte [GET /health](http://localhost:8080/health) e envie uma notificação pelo PowerShell.
 
-```text
-Cliente
-   │
-   ▼
-Notification API
-   │
-   ▼
-RabbitMQ
-   │
-   ▼
-Email Worker
-   │
-   ▼
-Mailpit
+```powershell
+$payload = @{
+    to = "usuario@example.com"
+    subject = "Teste de envio"
+    body = "Mensagem de teste"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/v1/notifications/email" -ContentType "application/json" -Body $payload
 ```
+
+A API retorna o `id` e a mensagem `notification accepted`. Abra a [caixa de entrada do Mailpit](http://localhost:8025) e procure pelo assunto **Teste de envio** para confirmar o recebimento.
 
 <a id="como-rodar-o-projeto"></a>
 ## 🚀 Como rodar o projeto
 
 ### Pré-requisitos
 
-- Go
-- Docker
+- Docker com Docker Compose para iniciar os serviços.
+- Go 1.26.4 ou superior para executar os processos ou os testes no computador.
 
 ### Configuração
 
-Copie o arquivo de exemplo para criar as variáveis de ambiente locais:
+Na raiz do repositório, crie o arquivo `.env` se ele ainda não existir. No PowerShell, execute
 
-```bash
-cp .env.example .env
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Exemplo de configurações:
+No Bash, use `cp -n .env.example .env`. O [arquivo de exemplo](.env.example) já usa os nomes dos serviços na rede do Compose (`RABBITMQ_HOST=rabbitmq` e `SMTP_HOST=mailpit`).
 
-```env
-APP_PORT=8080
-
-RABBITMQ_HOST=localhost
-RABBITMQ_PORT=5672
-RABBITMQ_USER=guest
-RABBITMQ_PASSWORD=guest
-RABBITMQ_QUEUE=notification.email
-RABBITMQ_PUBLISH_TIMEOUT=5s
-RABBITMQ_PREFETCH=1
-
-SMTP_HOST=localhost
-SMTP_PORT=1025
-SMTP_FROM=no-reply@notification.local
-SMTP_TIMEOUT=10s
-```
+Escolha um dos modos abaixo para evitar conflitos na porta da API e dois workers consumindo a mesma fila.
 
 ### Executar com Docker Compose
 
-O RabbitMQ e o Mailpit podem ser iniciados utilizando Docker Compose:
+Inicie a API, o worker, o RabbitMQ e o Mailpit juntos.
 
 ```bash
-docker compose up -d
+docker compose up -d --build --wait
+docker compose ps
 ```
 
-Após a inicialização, os serviços locais poderão ser acessados através das portas configuradas no projeto.
+Siga o [exemplo de envio](#projeto-em-funcionamento). Para acompanhar os logs, use `docker compose logs -f api worker`.
 
-### Executar a API
+### Executar a API e o worker com Go
+
+Se já iniciou todos os serviços pelo Compose, pare a API e o worker com `docker compose stop api worker`. Inicie apenas as dependências e execute a API no primeiro terminal.
 
 ```bash
+docker compose up -d --wait rabbitmq mailpit
 go run ./cmd/api
 ```
 
-### Executar o Email Worker
-
-Em outro terminal:
+Em outro terminal, na raiz do projeto, execute o worker.
 
 ```bash
 go run ./cmd/email-worker
 ```
+
+Os processos iniciados com `go run` leem as variáveis do terminal e não carregam o arquivo `.env` automaticamente. Por padrão, usam `localhost:5672` para RabbitMQ e `localhost:1025` para SMTP. Se alterou as portas publicadas no Compose, defina `RABBITMQ_PORT` e `SMTP_PORT` nos respectivos terminais.
+
+#### Processamento das mensagens
 
 O worker processa um e-mail por vez. `RABBITMQ_PREFETCH` limita o número de mensagens entregues ao consumidor que ainda aguardam confirmação. Aceita de 1 a 65535 e usa 1 por padrão.
 
@@ -416,7 +402,15 @@ go test -count=1 -v ./cmd/api ./internal/configs/rabbitmq ./internal/messaging/p
 
 Por padrão, os processos locais usam `localhost:5672`. A API e o worker declaram a mesma fila durável ao conectar. Confira [notification.email no painel local](http://localhost:15672/#/queues/%2F/notification.email). Sem conexão, a API responde `503` para envios válidos e tenta reconectar a cada 3 segundos. O worker encerra com erro se perder o canal AMQP.
 
-Para encerrar os containers:
+Para testar a aplicação completa com Go e Docker, execute o teste de ponta a ponta. Ele cria um ambiente Compose separado com portas dinâmicas.
+
+```bash
+go test -tags=e2e -count=1 -v ./e2e
+```
+
+### Encerrar os serviços
+
+Use Ctrl+C nos terminais que executam os processos Go. Para remover os containers do projeto, execute
 
 ```bash
 docker compose down
