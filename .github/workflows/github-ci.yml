@@ -1,0 +1,59 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, qa]
+  pull_request:
+    branches: [main, qa]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      APP_ENV_FILE: .env.example
+      RABBITMQ_INTEGRATION: "1"
+      MAILPIT_INTEGRATION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Análise estática
+        run: |
+          go vet ./...
+          go vet -tags e2e ./e2e
+      - name: Compilar API e worker
+        run: |
+          go build -o "$RUNNER_TEMP/notification-api" ./cmd/api
+          go build -o "$RUNNER_TEMP/email-worker" ./cmd/email-worker
+      - name: Iniciar dependências
+        run: docker compose --env-file .env.example up --wait --wait-timeout 120 rabbitmq mailpit
+      - name: Testar integrações e exigir 80% de cobertura
+        run: |
+          go test -count=1 -timeout 2m -coverpkg=./... -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out | tee coverage.txt
+          awk '/^total:/ { pct = $3 + 0 } END { exit (pct < 80) }' coverage.txt
+      - name: Testar fluxo completo e recuperação
+        run: go test -tags e2e -count=1 -timeout 12m -v ./e2e
+      - name: Encerrar dependências
+        if: always()
+        run: docker compose --env-file .env.example down --volumes
+
+  pipeline:
+    needs: verify
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: KaueTTS/ci-templates/.github/workflows/golang.yml@main
+    with:
+      go_version: '1.26.4'
+      min_coverage: '50'
+      binary_name: notification-api
+      exclude_packages: '^$'
+      build_path: ./cmd/api
+      target_branch: main
+    secrets: inherit

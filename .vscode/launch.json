@@ -1,0 +1,37 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Notification API",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/api",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "env": {
+        "RABBITMQ_HOST": "127.0.0.1"
+      }
+    },
+    {
+      "name": "Email Worker",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/email-worker",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "env": {
+        "RABBITMQ_HOST": "127.0.0.1",
+        "SMTP_HOST": "127.0.0.1"
+      }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "API + Email Worker",
+      "configurations": ["Notification API", "Email Worker"],
+      "stopAll": true
+    }
+  ]
+}
